@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sonar-Camera Multimodal Annotator</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: #131926;
+    --panel-2: #1a2233;
+    --border: #263147;
+    --text: #e5ecf6;
+    --muted: #8ea0bc;
+    --accent: #38bdf8;
+    --accent-2: #0284c7;
+    --success: #10b981;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 13px; overflow: hidden;
+  }
+  button, input, select {
+    font-family: inherit; font-size: 12.5px; color: var(--text);
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 54px 1fr 34px;
+    height: 100vh; width: 100vw;
+  }
+
+  /* Top bar */
+  .topbar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand {
+    font-weight: 700; font-size: 14px; letter-spacing: 0.2px;
+    display: flex; align-items: center; gap: 7px; white-space: nowrap;
+  }
+  .brand-dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: linear-gradient(135deg, #38bdf8, #10b981);
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+  }
+  .path-group {
+    display: flex; align-items: center; gap: 6px; flex: 1; min-width: 240px; max-width: 600px;
+  }
+  .input {
+    background: #0d121c; border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; width: 100%;
+    outline: none; transition: border-color .15s;
+  }
+  .input:focus { border-color: var(--accent); }
+  .btn {
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 11px; cursor: pointer;
+    white-space: nowrap; transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: #232e44; border-color: #3a4c6e; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--accent-2); border-color: var(--accent); color: #fff; font-weight: 600;
+  }
+  .btn-primary:hover { background: #0369a1; }
+  .btn-success {
+    background: #059669; border-color: #10b981; color: #fff; font-weight: 600;
+  }
+  .btn-success:hover { background: #047857; }
+  .btn-danger {
+    background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5;
+  }
+  .btn-danger:hover { background: rgba(239, 68, 68, 0.28); }
+  .btn-sm { padding: 4px 8px; font-size: 12px; }
+
+  .nav-group {
+    display: flex; align-items: center; gap: 6px; margin-left: auto;
+  }
+  .frame-select {
+    background: #0d121c; border: 1px solid var(--border); border-radius: 6px;
+    padding: 5px 8px; min-width: 130px;
+  }
+  .save-pill {
+    font-size: 11.5px; padding: 3px 8px; border-radius: 999px;
+    background: rgba(16, 185, 129, 0.12); color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.35); white-space: nowrap;
+  }
+  .save-pill.saving {
+    background: rgba(245, 158, 11, 0.14); color: #fcd34d; border-color: rgba(245, 158, 11, 0.4);
+  }
+
+  /* Main layout */
+  .main {
+    display: grid;
+    grid-template-columns: 1fr 310px;
+    min-height: 0;
+  }
+
+  /* Dual canvas area */
+  .stage-wrap {
+    display: flex; flex-direction: column; min-width: 0; min-height: 0;
+    padding: 10px; gap: 8px; position: relative;
+  }
+  .empty-state {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 1px dashed var(--border); border-radius: 12px; background: rgba(19, 25, 38, 0.45);
+    text-align: center; padding: 30px; gap: 12px;
+  }
+  .empty-state h2 { margin: 0; font-size: 18px; font-weight: 600; }
+  .empty-state p { margin: 0; color: var(--muted); max-width: 520px; line-height: 1.6; }
+
+  .toolbar-mini {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 10px; flex-wrap: wrap;
+  }
+  .toolbar-mini .left, .toolbar-mini .right {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .kbd {
+    display: inline-block; padding: 1px 5px; border-radius: 4px;
+    background: #0d121c; border: 1px solid var(--border);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #cbd5e1;
+  }
+  .env-badge {
+    font-size: 11.5px; color: #93c5fd; background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.25); padding: 3px 8px; border-radius: 6px;
+  }
+
+  .dual-grid {
+    flex: 1; min-height: 0;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  }
+  .pane {
+    display: flex; flex-direction: column; min-width: 0; min-height: 0;
+    background: #080b11; border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden;
+  }
+  .pane-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--border);
+    font-size: 12px; font-weight: 600;
+  }
+  .pane-tag {
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .tag-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .canvas-holder {
+    flex: 1; min-height: 0; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  canvas {
+    display: block; max-width: 100%; max-height: 100%;
+    cursor: crosshair;
+  }
+
+  /* Right sidebar */
+  .sidebar {
+    background: var(--panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0; overflow-y: auto;
+  }
+  .section {
+    padding: 11px 12px; border-bottom: 1px solid var(--border);
+  }
+  .section-title {
+    font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--muted); margin-bottom: 8px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .class-list {
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .class-item {
+    display: flex; align-items: center; gap: 7px;
+    padding: 5px 8px; border-radius: 6px; cursor: pointer;
+    background: #0e1420; border: 1px solid transparent;
+    transition: border-color .12s, background .12s;
+  }
+  .class-item:hover { background: #161f31; }
+  .class-item.active {
+    border-color: var(--accent); background: rgba(56, 189, 248, 0.12);
+  }
+  .class-swatch {
+    width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0;
+  }
+  .class-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .class-key {
+    font-size: 11px; color: var(--muted); background: var(--panel); padding: 1px 5px; border-radius: 4px;
+  }
+  .icon-btn {
+    background: transparent; border: none; color: var(--muted); cursor: pointer;
+    padding: 2px 4px; border-radius: 4px; font-size: 12px;
+  }
+  .icon-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
+  .add-class-row {
+    display: flex; gap: 5px; margin-top: 8px;
+  }
+
+  .ann-list {
+    display: flex; flex-direction: column; gap: 4px; max-height: 175px; overflow-y: auto;
+  }
+  .ann-item {
+    display: flex; align-items: center; gap: 6px; padding: 4px 7px;
+    border-radius: 5px; background: #0e1420; border: 1px solid transparent;
+    cursor: pointer; font-size: 12px;
+  }
+  .ann-item.selected { border-color: var(--accent); background: rgba(56, 189, 248, 0.14); }
+  .ann-mod {
+    font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; text-transform: uppercase;
+  }
+  .ann-mod.vis { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+  .ann-mod.sonar { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+
+  .control-grid {
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .ctrl-row {
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .ctrl-head {
+    display: flex; justify-content: space-between; font-size: 12px; color: #cbd5e1;
+  }
+  .ctrl-head span:last-child { color: var(--accent); font-family: ui-monospace, monospace; }
+  input[type="range"] {
+    width: 100%; accent-color: var(--accent); cursor: pointer;
+  }
+  .ctrl-inline {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .ctrl-inline select {
+    background: #0d121c; border: 1px solid var(--border); border-radius: 5px; padding: 4px 6px;
+  }
+
+  /* Bottom status bar */
+  .statusbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px; background: var(--panel); border-top: 1px solid var(--border);
+    font-size: 11.5px; color: var(--muted);
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    width: min(560px, 92vw); max-height: 82vh; display: flex; flex-direction: column;
+    overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  .modal-head {
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; font-weight: 700;
+  }
+  .modal-body {
+    padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+  }
+  .modal-foot {
+    padding: 10px 16px; border-top: 1px solid var(--border);
+    display: flex; justify-content: flex-end; gap: 8px;
+  }
+  .dir-list {
+    border: 1px solid var(--border); border-radius: 8px; background: #0c111a;
+    max-height: 300px; overflow-y: auto;
+  }
+  .dir-row {
+    padding: 7px 11px; border-bottom: 1px solid rgba(38,49,71,0.45);
+    cursor: pointer; display: flex; align-items: center; gap: 8px;
+  }
+  .dir-row:hover { background: #172033; }
+  .dir-row:last-child { border-bottom: none; }
+
+  .toast {
+    position: fixed; bottom: 46px; left: 50%; transform: translateX(-50%);
+    background: #1e293b; border: 1px solid var(--accent); color: #fff;
+    padding: 8px 16px; border-radius: 8px; font-size: 12.5px; z-index: 200;
+    opacity: 0; pointer-events: none; transition: opacity .2s;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>Sonar-Camera Annotator</span>
+    </div>
+
+    <div class="path-group">
+      <input id="datasetPathInput" class="input" type="text" placeholder="Raw dataset path (read-only), e.g. /path/to/dataset" />
+      <button id="browseDatasetBtn" class="btn" title="Browse local folders">Browse</button>
+      <button id="loadDatasetBtn" class="btn btn-primary">Load</button>
+    </div>
+
+    <div class="nav-group">
+      <button id="prevBtn" class="btn" disabled title="Previous frame (A / ←)">◀ Prev</button>
+      <select id="frameSelect" class="frame-select" disabled></select>
+      <button id="nextBtn" class="btn" disabled title="Next frame (D / →)">Next ▶</button>
+      <span id="saveStatus" class="save-pill" style="display:none;">Saved</span>
+      <button id="openExportBtn" class="btn btn-success" disabled>Export COCO</button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="main">
+    <section class="stage-wrap">
+      <div id="emptyState" class="empty-state">
+        <h2>Sonar-Camera Multimodal Annotator</h2>
+        <p>
+          Enter or browse your raw <code>dataset</code> folder above (<code>0001/optical_*.png</code> + <code>sonar_*.npz</code>, or paired <code>vis/</code> + <code>sonar/</code>).<br/>
+          The source dataset is <strong>strictly read-only</strong>; all annotation sessions and COCO exports are stored in an isolated workspace.
+        </p>
+        <div style="display:flex; gap:8px; margin-top:6px;">
+          <button id="emptyBrowseBtn" class="btn btn-primary">Select Dataset Folder</button>
+        </div>
+      </div>
+
+      <div id="workspaceArea" style="display:none; flex-direction:column; flex:1; min-height:0; gap:8px;">
+        <div class="toolbar-mini">
+          <div class="left">
+            <button id="copyPrevBtn" class="btn btn-sm" title="Shortcut: C">Copy Prev Frame (C)</button>
+            <button id="undoBtn" class="btn btn-sm" title="Shortcut: Ctrl/Cmd+Z">Undo</button>
+            <button id="clearFrameBtn" class="btn btn-sm btn-danger">Clear Frame</button>
+            <button id="toggleLabelsBtn" class="btn btn-sm" title="Shortcut: H">Toggle Labels (H)</button>
+          </div>
+          <div class="right">
+            <span id="envInfo" class="env-badge" style="display:none;"></span>
+            <span style="color:var(--muted); font-size:11.5px;">
+              <span class="kbd">1-9</span> Class &nbsp;
+              <span class="kbd">A</span>/<span class="kbd">D</span> Frame &nbsp;
+              <span class="kbd">Del</span> Delete
+            </span>
+          </div>
+        </div>
+
+        <div class="dual-grid">
+          <div class="pane">
+            <div class="pane-header">
+              <span class="pane-tag"><span class="tag-dot" style="background:#10b981;"></span>Optical Camera (vis)</span>
+              <span id="visCountTag" style="color:var(--muted);">0 boxes</span>
+            </div>
+            <div class="canvas-holder" id="visHolder">
+              <canvas id="visCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="pane">
+            <div class="pane-header">
+              <span class="pane-tag"><span class="tag-dot" style="background:#38bdf8;"></span>Sonar (.npz Clean Render)</span>
+              <span id="sonarCountTag" style="color:var(--muted);">0 boxes</span>
+            </div>
+            <div class="canvas-holder" id="sonarHolder">
+              <canvas id="sonarCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT SIDEBAR -->
+    <aside class="sidebar">
+      <!-- Classes -->
+      <div class="section">
+        <div class="section-title">
+          <span>Classes (Keys 1-9)</span>
+        </div>
+        <div id="classList" class="class-list"></div>
+        <div class="add-class-row">
+          <input id="newClassName" class="input" type="text" placeholder="Add class name..." />
+          <input id="newClassColor" type="color" value="#a855f7" style="width:34px; height:30px; padding:0; border:1px solid var(--border); background:none; border-radius:6px; cursor:pointer;" />
+          <button id="addClassBtn" class="btn btn-sm">+</button>
+        </div>
+      </div>
+
+      <!-- Current Frame Annotations -->
+      <div class="section">
+        <div class="section-title">
+          <span>Frame Annotations</span>
+          <span id="frameTotalBoxes">0</span>
+        </div>
+        <div id="annList" class="ann-list">
+          <div style="color:var(--muted); font-size:12px;">No boxes yet. Drag on either canvas to draw.</div>
+        </div>
+      </div>
+
+      <!-- Sonar .npz Rendering Controls -->
+      <div class="section">
+        <div class="section-title">
+          <span>Sonar .npz Renderer</span>
+          <button id="resetRenderBtn" class="icon-btn" title="Reset defaults">Reset</button>
+        </div>
+        <div class="control-grid">
+          <div class="ctrl-row">
+            <div class="ctrl-head"><span>Range Min (Near-Field Cut, m)</span><span id="valZMin">0.45</span></div>
+            <input id="cfgZMin" type="range" min="0" max="1.2" step="0.05" value="0.45" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-head"><span>Range Max (Back-Wall Cut, m)</span><span id="valZMax">1.78</span></div>
+            <input id="cfgZMax" type="range" min="0.8" max="3.0" step="0.05" value="1.78" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-head"><span>Point Radius</span><span id="valRadius">2</span></div>
+            <input id="cfgRadius" type="range" min="0" max="5" step="1" value="2" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-head"><span>Blur Radius</span><span id="valBlur">1.6</span></div>
+            <input id="cfgBlur" type="range" min="0" max="4" step="0.2" value="1.6" />
+          </div>
+          <div class="ctrl-inline">
+            <span>Colormap</span>
+            <select id="cfgColormap">
+              <option value="umod_blue">UMOD Blue</option>
+              <option value="inferno">Inferno</option>
+              <option value="viridis">Viridis</option>
+              <option value="gray">Grayscale</option>
+            </select>
+          </div>
+          <div class="ctrl-inline">
+            <span>Sonar Canvas</span>
+            <select id="cfgCanvasMode">
+              <option value="1280x720">1280×720 (UMOD Match)</option>
+              <option value="fan_fit">Fan Fit</option>
+            </select>
+          </div>
+          <label class="ctrl-inline" style="cursor:pointer;">
+            <span>Flip Sonar X</span>
+            <input id="cfgFlipX" type="checkbox" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Optical Preprocessing -->
+      <div class="section">
+        <div class="section-title"><span>Optical & Export Options</span></div>
+        <div class="control-grid">
+          <div class="ctrl-row">
+            <div class="ctrl-head"><span>Crop Top OSD (%)</span><span id="valCropTop">0%</span></div>
+            <input id="cfgCropTop" type="range" min="0" max="10" step="0.5" value="0" />
+          </div>
+          <label class="ctrl-inline" style="cursor:pointer;">
+            <span>Resize Export Optical to 1280×720</span>
+            <input id="cfgResize1280" type="checkbox" checked />
+          </label>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- BOTTOM STATUS BAR -->
+  <footer class="statusbar">
+    <span id="statusLeft">No dataset loaded (source folder is read-only)</span>
+    <span id="statusRight">Progress: 0 / 0 frames</span>
+  </footer>
+</div>
+
+<!-- FOLDER BROWSER MODAL -->
+<div id="browseModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span id="browseModalTitle">Select Folder</span>
+      <button class="icon-btn" onclick="closeBrowseModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex; gap:6px;">
+        <input id="browseCurrentInput" class="input" type="text" />
+        <button id="browseGoBtn" class="btn">Go</button>
+        <button id="browseUpBtn" class="btn">Up</button>
+      </div>
+      <div id="browseDirList" class="dir-list"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeBrowseModal()">Cancel</button>
+      <button id="browseConfirmBtn" class="btn btn-primary">Use Folder</button>
+    </div>
+  </div>
+</div>
+
+<!-- EXPORT COCO MODAL -->
+<div id="exportModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span>Export COCO JSON Dataset (Isolated Output)</span>
+      <button class="icon-btn" onclick="closeExportModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="ctrl-row">
+        <label style="color:var(--muted); margin-bottom:4px;">Isolated export directory (cannot be inside raw dataset):</label>
+        <div style="display:flex; gap:6px;">
+          <input id="exportDirInput" class="input" type="text" />
+          <button id="browseExportBtn" class="btn">Browse</button>
+        </div>
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+        <input id="onlyAnnotatedChk" type="checkbox" />
+        <span>Only export annotated frames (uncheck to export all frames)</span>
+      </label>
+      <div style="font-size:12px; color:var(--muted); line-height:1.6; background:#0c111a; padding:10px; border-radius:8px; border:1px solid var(--border);">
+        Export includes:<br/>
+        • <code>images/vis/*.png</code> &amp; <code>images/sonar/*.png</code> (rendered with current settings)<br/>
+        • <code>annotations_vis.json</code> &amp; <code>annotations_sonar.json</code> (standard COCO JSON)<br/>
+        • <code>paired_index.json</code> (pair links + NTU/Lux) &amp; <code>render_config.json</code>
+      </div>
+      <div id="exportResultBox" style="display:none; padding:10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.4); font-size:12px; line-height:1.6;"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeExportModal()">Close</button>
+      <button id="runExportBtn" class="btn btn-success">Export COCO</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+(() => {
+  // ---------------- App State ----------------
+  const state = {
+    loaded: false,
+    datasetPath: "",
+    defaultExportDir: "",
+    classes: [],
+    renderConfig: {},
+    frames: [],
+    annotations: {}, // frame_id -> { vis: [], sonar: [] }
+    currentIdx: 0,
+    activeClassId: 1,
+    selected: null,  // { modality: 'vis'|'sonar', index: number }
+    showLabels: true,
+    undoStack: [],
+    renderVersion: 1,
+    images: { vis: null, sonar: null },
+    saveTimer: null,
+  };
+
+  // ---------------- DOM Refs ----------------
+  const $ = (id) => document.getElementById(id);
+  const visCanvas = $("visCanvas");
+  const sonarCanvas = $("sonarCanvas");
+  const visCtx = visCanvas.getContext("2d");
+  const sonarCtx = sonarCanvas.getContext("2d");
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, {
+      headers: { "Content-Type": "application/json" },
+      ...opts,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  function currentFrame() {
+    return state.frames[state.currentIdx] || null;
+  }
+
+  function currentFrameAnns() {
+    const fr = currentFrame();
+    if (!fr) return { vis: [], sonar: [] };
+    if (!state.annotations[fr.frame_id]) {
+      state.annotations[fr.frame_id] = { vis: [], sonar: [] };
+    }
+    return state.annotations[fr.frame_id];
+  }
+
+  function classById(cid) {
+    return state.classes.find((c) => Number(c.id) === Number(cid)) || { id: cid, name: `cls_${cid}`, color: "#94a3b8" };
+  }
+
+  function pushUndo() {
+    const anns = currentFrameAnns();
+    state.undoStack.push(JSON.parse(JSON.stringify(anns)));
+    if (state.undoStack.length > 40) state.undoStack.shift();
+  }
+
+  // ---------------- Auto-Save ----------------
+  function scheduleSave() {
+    const fr = currentFrame();
+    if (!fr) return;
+    const pill = $("saveStatus");
+    pill.style.display = "inline-block";
+    pill.classList.add("saving");
+    pill.textContent = "Saving...";
+
+    clearTimeout(state.saveTimer);
+    const fid = fr.frame_id;
+    const payload = JSON.parse(JSON.stringify(currentFrameAnns()));
+    state.saveTimer = setTimeout(async () => {
+      try {
+        await api("/api/save_frame", {
+          method: "POST",
+          body: JSON.stringify({ frame_id: fid, vis: payload.vis, sonar: payload.sonar }),
+        });
+        pill.classList.remove("saving");
+        pill.textContent = "Saved";
+        updateFrameMeta();
+      } catch (err) {
+        pill.textContent = "Save Error";
+        showToast("Save failed: " + err.message);
+      }
+    }, 220);
+  }
+
+  // ---------------- Load & Apply State ----------------
+  function applyLoadedState(data) {
+    state.defaultExportDir = data.default_export_dir || "";
+    if (!$("exportDirInput").value) {
+      $("exportDirInput").value = state.defaultExportDir;
+    }
+    if (!data.loaded) return;
+
+    state.loaded = true;
+    state.datasetPath = data.dataset_path;
+    state.classes = data.classes || [];
+    state.renderConfig = data.render_config || {};
+    state.frames = data.frames || [];
+    state.annotations = data.annotations || {};
+    state.currentIdx = 0;
+    state.selected = null;
+    state.undoStack = [];
+    if (state.classes.length) state.activeClassId = state.classes[0].id;
+
+    $("datasetPathInput").value = state.datasetPath;
+    $("emptyState").style.display = "none";
+    $("workspaceArea").style.display = "flex";
+    $("prevBtn").disabled = false;
+    $("nextBtn").disabled = false;
+    $("frameSelect").disabled = false;
+    $("openExportBtn").disabled = false;
+    $("saveStatus").style.display = "inline-block";
+    $("statusLeft").textContent = `Read-only source: ${state.datasetPath}`;
+
+    syncRenderControls();
+    renderClassList();
+    populateFrameSelect();
+    loadCurrentFrameImages();
+    updateFrameMeta();
+  }
+
+  function populateFrameSelect() {
+    const sel = $("frameSelect");
+    sel.innerHTML = "";
+    state.frames.forEach((fr, idx) => {
+      const a = state.annotations[fr.frame_id] || { vis: [], sonar: [] };
+      const done = (a.vis.length + a.sonar.length) > 0 ? "✓ " : "";
+      const opt = document.createElement("option");
+      opt.value = idx;
+      opt.textContent = `${done}${fr.frame_id} (${idx + 1}/${state.frames.length})`;
+      sel.appendChild(opt);
+    });
+    sel.value = String(state.currentIdx);
+  }
+
+  function updateFrameMeta() {
+    let annotatedFrames = 0;
+    const sel = $("frameSelect");
+    state.frames.forEach((fr, idx) => {
+      const a = state.annotations[fr.frame_id] || { vis: [], sonar: [] };
+      const cnt = a.vis.length + a.sonar.length;
+      if (cnt > 0) annotatedFrames++;
+      if (sel.options[idx]) {
+        sel.options[idx].textContent = `${cnt > 0 ? "✓ " : ""}${fr.frame_id} (${idx + 1}/${state.frames.length})`;
+      }
+    });
+    const fr = currentFrame();
+    const cur = currentFrameAnns();
+    $("visCountTag").textContent = `${cur.vis.length} boxes`;
+    $("sonarCountTag").textContent = `${cur.sonar.length} boxes`;
+    $("frameTotalBoxes").textContent = `${cur.vis.length + cur.sonar.length}`;
+    $("statusRight").textContent = `Progress: ${annotatedFrames} / ${state.frames.length} frames`;
+    $("prevBtn").disabled = state.currentIdx <= 0;
+    $("nextBtn").disabled = state.currentIdx >= state.frames.length - 1;
+
+    const envEl = $("envInfo");
+    if (fr && fr.env && (fr.env.ntu !== undefined || fr.env.lux !== undefined)) {
+      const parts = [];
+      if (fr.env.ntu !== undefined) parts.push(`NTU ${fr.env.ntu}`);
+      if (fr.env.lux !== undefined) parts.push(`Lux ${fr.env.lux}`);
+      if (fr.env.temp !== undefined) parts.push(`${fr.env.temp}°C`);
+      envEl.textContent = parts.join(" · ");
+      envEl.style.display = "inline-block";
+    } else {
+      envEl.style.display = "none";
+    }
+    renderAnnList();
+  }
+
+  // ---------------- Class Management ----------------
+  function renderClassList() {
+    const list = $("classList");
+    list.innerHTML = "";
+    state.classes.forEach((cls, idx) => {
+      const row = document.createElement("div");
+      row.className = "class-item" + (Number(cls.id) === Number(state.activeClassId) ? " active" : "");
+      row.innerHTML = `
+        <span class="class-swatch" style="background:${cls.color}"></span>
+        <span class="class-name">${cls.name}</span>
+        <span class="class-key">${idx < 9 ? idx + 1 : ""}</span>
+        <button class="icon-btn" title="Delete class" data-del="${cls.id}">✕</button>
+      `;
+      row.addEventListener("click", (e) => {
+        if (e.target.dataset.del) {
+          e.stopPropagation();
+          deleteClass(Number(e.target.dataset.del));
+          return;
+        }
+        setActiveClass(cls.id);
+      });
+      list.appendChild(row);
+    });
+  }
+
+  function setActiveClass(cid) {
+    state.activeClassId = Number(cid);
+    if (state.selected) {
+      const anns = currentFrameAnns()[state.selected.modality];
+      if (anns[state.selected.index]) {
+        pushUndo();
+        anns[state.selected.index].category_id = state.activeClassId;
+        scheduleSave();
+        redrawAll();
+        renderAnnList();
+      }
+    }
+    renderClassList();
+  }
+
+  async function saveClassesToServer() {
+    await api("/api/update_classes", {
+      method: "POST",
+      body: JSON.stringify({ classes: state.classes }),
+    });
+    renderClassList();
+    renderAnnList();
+    redrawAll();
+  }
+
+  async function addClass() {
+    const name = $("newClassName").value.trim();
+    const color = $("newClassColor").value;
+    if (!name) return;
+    const maxId = state.classes.reduce((m, c) => Math.max(m, Number(c.id)), 0);
+    state.classes.push({ id: maxId + 1, name, color });
+    $("newClassName").value = "";
+    state.activeClassId = maxId + 1;
+    await saveClassesToServer();
+    showToast(`Added class: ${name}`);
+  }
+
+  async function deleteClass(cid) {
+    if (state.classes.length <= 1) {
+      showToast("At least one class is required");
+      return;
+    }
+    state.classes = state.classes.filter((c) => Number(c.id) !== cid);
+    if (Number(state.activeClassId) === cid) state.activeClassId = state.classes[0].id;
+    await saveClassesToServer();
+  }
+
+  // ---------------- Annotation List ----------------
+  function renderAnnList() {
+    const box = $("annList");
+    const cur = currentFrameAnns();
+    const items = [];
+    cur.vis.forEach((b, i) => items.push({ modality: "vis", index: i, box: b }));
+    cur.sonar.forEach((b, i) => items.push({ modality: "sonar", index: i, box: b }));
+
+    if (!items.length) {
+      box.innerHTML = `<div style="color:var(--muted); font-size:12px;">No boxes yet. Drag on either canvas to draw.</div>`;
+      return;
+    }
+    box.innerHTML = "";
+    items.forEach(({ modality, index, box: b }) => {
+      const cls = classById(b.category_id);
+      const isSel = state.selected && state.selected.modality === modality && state.selected.index === index;
+      const el = document.createElement("div");
+      el.className = "ann-item" + (isSel ? " selected" : "");
+      el.innerHTML = `
+        <span class="class-swatch" style="background:${cls.color}; width:9px; height:9px;"></span>
+        <span class="ann-mod ${modality}">${modality === "vis" ? "CAM" : "SON"}</span>
+        <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${cls.name}</span>
+        <button class="icon-btn" title="Delete box">✕</button>
+      `;
+      el.addEventListener("click", (e) => {
+        if (e.target.tagName === "BUTTON") {
+          e.stopPropagation();
+          pushUndo();
+          currentFrameAnns()[modality].splice(index, 1);
+          if (isSel) state.selected = null;
+          scheduleSave();
+          redrawAll();
+          updateFrameMeta();
+          return;
+        }
+        state.selected = { modality, index };
+        redrawAll();
+        renderAnnList();
+      });
+      box.appendChild(el);
+    });
+  }
+
+  // ---------------- Image Loading & Canvas Sizing ----------------
+  function fitCanvasToHolder(canvas, holder, img) {
+    if (!img || !img.naturalWidth) return;
+    const pad = 8;
+    const availW = Math.max(100, holder.clientWidth - pad);
+    const availH = Math.max(100, holder.clientHeight - pad);
+    const aspect = img.naturalWidth / img.naturalHeight;
+    let w = availW;
+    let h = w / aspect;
+    if (h > availH) {
+      h = availH;
+      w = h * aspect;
+    }
+    const dpr = window.devicePixelRatio || 1;
+    canvas.style.width = `${Math.floor(w)}px`;
+    canvas.style.height = `${Math.floor(h)}px`;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    canvas._cssW = Math.floor(w);
+    canvas._cssH = Math.floor(h);
+    canvas._dpr = dpr;
+  }
+
+  function loadCurrentFrameImages() {
+    const fr = currentFrame();
+    if (!fr) return;
+    const v = state.renderVersion;
+
+    const visImg = new Image();
+    visImg.onload = () => {
+      state.images.vis = visImg;
+      fitCanvasToHolder(visCanvas, $("visHolder"), visImg);
+      drawPane("vis");
+    };
+    visImg.src = `/api/image/optical?frame_id=${encodeURIComponent(fr.frame_id)}&v=${v}`;
+
+    const sonImg = new Image();
+    sonImg.onload = () => {
+      state.images.sonar = sonImg;
+      fitCanvasToHolder(sonarCanvas, $("sonarHolder"), sonImg);
+      drawPane("sonar");
+    };
+    sonImg.src = `/api/image/sonar?frame_id=${encodeURIComponent(fr.frame_id)}&v=${v}`;
+  }
+
+  function redrawAll() {
+    drawPane("vis");
+    drawPane("sonar");
+  }
+
+  // ---------------- Interactive Canvas Drawing ----------------
+  const interaction = {
+    modality: null,
+    mode: null, // 'draw' | 'move' | 'resize'
+    handle: null,
+    startX: 0,
+    startY: 0,
+    curX: 0,
+    curY: 0,
+    origBox: null,
+    hover: { vis: null, sonar: null },
+  };
+
+  function getHandles(b, W, H) {
+    const x1 = b.x * W, y1 = b.y * H, x2 = (b.x + b.w) * W, y2 = (b.y + b.h) * H;
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    return {
+      nw: [x1, y1], n: [mx, y1], ne: [x2, y1],
+      w:  [x1, my],              e:  [x2, my],
+      sw: [x1, y2], s: [mx, y2], se: [x2, y2],
+    };
+  }
+
+  function drawPane(modality) {
+    const canvas = modality === "vis" ? visCanvas : sonarCanvas;
+    const ctx = modality === "vis" ? visCtx : sonarCtx;
+    const img = state.images[modality];
+    if (!img || !canvas._cssW) return;
+
+    const W = canvas._cssW;
+    const H = canvas._cssH;
+    const dpr = canvas._dpr || 1;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(img, 0, 0, W, H);
+
+    // Draw crosshair if mouse is hovering this pane
+    const hov = interaction.hover[modality];
+    if (hov) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(hov.x, 0); ctx.lineTo(hov.x, H);
+      ctx.moveTo(0, hov.y); ctx.lineTo(W, hov.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw existing boxes
+    const boxes = currentFrameAnns()[modality] || [];
+    boxes.forEach((b, idx) => {
+      const cls = classById(b.category_id);
+      const isSel = state.selected && state.selected.modality === modality && state.selected.index === idx;
+      const x = b.x * W, y = b.y * H, bw = b.w * W, bh = b.h * H;
+
+      ctx.fillStyle = cls.color + (isSel ? "33" : "1c");
+      ctx.fillRect(x, y, bw, bh);
+
+      ctx.strokeStyle = cls.color;
+      ctx.lineWidth = isSel ? 2.5 : 1.8;
+      ctx.strokeRect(x, y, bw, bh);
+
+      if (state.showLabels) {
+        const label = cls.name;
+        ctx.font = "600 11.5px -apple-system, sans-serif";
+        const tw = ctx.measureText(label).width;
+        const lh = 17;
+        const ly = y >= lh ? y - lh : y;
+        ctx.fillStyle = cls.color;
+        ctx.fillRect(x, ly, tw + 10, lh);
+        ctx.fillStyle = "#080b11";
+        ctx.fillText(label, x + 5, ly + 12.5);
+      }
+
+      if (isSel) {
+        const handles = getHandles(b, W, H);
+        Object.values(handles).forEach(([hx, hy]) => {
+          ctx.fillStyle = "#ffffff";
+          ctx.strokeStyle = cls.color;
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(hx - 4, hy - 4, 8, 8);
+          ctx.strokeRect(hx - 4, hy - 4, 8, 8);
+        });
+      }
+    });
+
+    // Draw live preview box while dragging
+    if (interaction.mode === "draw" && interaction.modality === modality) {
+      const cls = classById(state.activeClassId);
+      const x = Math.min(interaction.startX, interaction.curX);
+      const y = Math.min(interaction.startY, interaction.curY);
+      const bw = Math.abs(interaction.curX - interaction.startX);
+      const bh = Math.abs(interaction.curY - interaction.startY);
+      ctx.save();
+      ctx.strokeStyle = cls.color;
+      ctx.fillStyle = cls.color + "26";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 3]);
+      ctx.fillRect(x, y, bw, bh);
+      ctx.strokeRect(x, y, bw, bh);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function canvasCoords(canvas, e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(rect.width, e.clientX - rect.left)),
+      y: Math.max(0, Math.min(rect.height, e.clientY - rect.top)),
+      W: rect.width,
+      H: rect.height,
+    };
+  }
+
+  function bindCanvas(canvas, modality) {
+    canvas.addEventListener("mousedown", (e) => {
+      if (!state.loaded || e.button !== 0) return;
+      const { x, y, W, H } = canvasCoords(canvas, e);
+      const boxes = currentFrameAnns()[modality];
+
+      // 1. Check resize handles on currently selected box in this modality
+      if (state.selected && state.selected.modality === modality) {
+        const b = boxes[state.selected.index];
+        if (b) {
+          const handles = getHandles(b, W, H);
+          for (const [key, [hx, hy]] of Object.entries(handles)) {
+            if (Math.hypot(x - hx, y - hy) <= 8) {
+              pushUndo();
+              interaction.modality = modality;
+              interaction.mode = "resize";
+              interaction.handle = key;
+              interaction.startX = x;
+              interaction.startY = y;
+              interaction.origBox = { ...b };
+              return;
+            }
+          }
+        }
+      }
+
+      // 2. Check clicking inside an existing box (topmost first)
+      for (let i = boxes.length - 1; i >= 0; i--) {
+        const b = boxes[i];
+        const x1 = b.x * W, y1 = b.y * H, x2 = (b.x + b.w) * W, y2 = (b.y + b.h) * H;
+        if (x >= x1 && x <= x2 && y >= y1 && y <= y2) {
+          state.selected = { modality, index: i };
+          pushUndo();
+          interaction.modality = modality;
+          interaction.mode = "move";
+          interaction.startX = x;
+          interaction.startY = y;
+          interaction.origBox = { ...b };
+          redrawAll();
+          renderAnnList();
+          return;
+        }
+      }
+
+      // 3. Start drawing a new box
+      state.selected = null;
+      interaction.modality = modality;
+      interaction.mode = "draw";
+      interaction.startX = x;
+      interaction.startY = y;
+      interaction.curX = x;
+      interaction.curY = y;
+      redrawAll();
+      renderAnnList();
+    });
+
+    canvas.addEventListener("mousemove", (e) => {
+      if (!state.loaded) return;
+      const { x, y, W, H } = canvasCoords(canvas, e);
+      interaction.hover[modality] = { x, y };
+
+      if (!interaction.mode || interaction.modality !== modality) {
+        drawPane(modality);
+        return;
+      }
+
+      if (interaction.mode === "draw") {
+        interaction.curX = x;
+        interaction.curY = y;
+        drawPane(modality);
+      } else if (interaction.mode === "move" && state.selected) {
+        const dx = (x - interaction.startX) / W;
+        const dy = (y - interaction.startY) / H;
+        const ob = interaction.origBox;
+        const b = currentFrameAnns()[modality][state.selected.index];
+        b.x = Math.max(0, Math.min(1 - ob.w, ob.x + dx));
+        b.y = Math.max(0, Math.min(1 - ob.h, ob.y + dy));
+        drawPane(modality);
+      } else if (interaction.mode === "resize" && state.selected) {
+        const dx = (x - interaction.startX) / W;
+        const dy = (y - interaction.startY) / H;
+        const ob = interaction.origBox;
+        let x1 = ob.x, y1 = ob.y, x2 = ob.x + ob.w, y2 = ob.y + ob.h;
+        const h = interaction.handle;
+        if (h.includes("w")) x1 = Math.max(0, Math.min(x2 - 0.008, ob.x + dx));
+        if (h.includes("e")) x2 = Math.min(1, Math.max(x1 + 0.008, ob.x + ob.w + dx));
+        if (h.includes("n")) y1 = Math.max(0, Math.min(y2 - 0.008, ob.y + dy));
+        if (h.includes("s")) y2 = Math.min(1, Math.max(y1 + 0.008, ob.y + ob.h + dy));
+        const b = currentFrameAnns()[modality][state.selected.index];
+        b.x = x1; b.y = y1; b.w = x2 - x1; b.h = y2 - y1;
+        drawPane(modality);
+      }
+    });
+
+    canvas.addEventListener("mouseleave", () => {
+      interaction.hover[modality] = null;
+      if (!interaction.mode) drawPane(modality);
+    });
+  }
+
+  window.addEventListener("mouseup", (e) => {
+    if (!interaction.mode) return;
+    const modality = interaction.modality;
+    const canvas = modality === "vis" ? visCanvas : sonarCanvas;
+    const rect = canvas.getBoundingClientRect();
+
+    if (interaction.mode === "draw") {
+      const x1 = Math.min(interaction.startX, interaction.curX) / rect.width;
+      const y1 = Math.min(interaction.startY, interaction.curY) / rect.height;
+      const w = Math.abs(interaction.curX - interaction.startX) / rect.width;
+      const h = Math.abs(interaction.curY - interaction.startY) / rect.height;
+      if (w * rect.width >= 6 && h * rect.height >= 6) {
+        pushUndo();
+        const arr = currentFrameAnns()[modality];
+        arr.push({ category_id: state.activeClassId, x: x1, y: y1, w, h });
+        state.selected = { modality, index: arr.length - 1 };
+        scheduleSave();
+        updateFrameMeta();
+      }
+    } else if (interaction.mode === "move" || interaction.mode === "resize") {
+      scheduleSave();
+    }
+
+    interaction.mode = null;
+    interaction.modality = null;
+    interaction.handle = null;
+    interaction.origBox = null;
+    redrawAll();
+  });
+
+  bindCanvas(visCanvas, "vis");
+  bindCanvas(sonarCanvas, "sonar");
+
+  window.addEventListener("resize", () => {
+    if (!state.loaded) return;
+    if (state.images.vis) fitCanvasToHolder(visCanvas, $("visHolder"), state.images.vis);
+    if (state.images.sonar) fitCanvasToHolder(sonarCanvas, $("sonarHolder"), state.images.sonar);
+    redrawAll();
+  });
+
+  // ---------------- Frame Navigation & Actions ----------------
+  function goToFrame(idx) {
+    if (!state.loaded) return;
+    const clamped = Math.max(0, Math.min(state.frames.length - 1, idx));
+    if (clamped === state.currentIdx) return;
+    state.currentIdx = clamped;
+    state.selected = null;
+    state.undoStack = [];
+    $("frameSelect").value = String(clamped);
+    loadCurrentFrameImages();
+    updateFrameMeta();
+  }
+
+  function copyFromPrevFrame() {
+    if (state.currentIdx <= 0) {
+      showToast("Already on first frame");
+      return;
+    }
+    const prevFid = state.frames[state.currentIdx - 1].frame_id;
+    const prevAnns = state.annotations[prevFid];
+    if (!prevAnns || (!prevAnns.vis.length && !prevAnns.sonar.length)) {
+      showToast("No boxes in previous frame");
+      return;
+    }
+    pushUndo();
+    const cur = currentFrameAnns();
+    cur.vis = JSON.parse(JSON.stringify(prevAnns.vis));
+    cur.sonar = JSON.parse(JSON.stringify(prevAnns.sonar));
+    state.selected = null;
+    scheduleSave();
+    redrawAll();
+    updateFrameMeta();
+    showToast(`Copied ${cur.vis.length + cur.sonar.length} boxes from ${prevFid}`);
+  }
+
+  function undoAction() {
+    if (!state.undoStack.length) {
+      showToast("Nothing to undo");
+      return;
+    }
+    const prev = state.undoStack.pop();
+    const fr = currentFrame();
+    state.annotations[fr.frame_id] = prev;
+    state.selected = null;
+    scheduleSave();
+    redrawAll();
+    updateFrameMeta();
+  }
+
+  function deleteSelectedBox() {
+    if (!state.selected) return;
+    pushUndo();
+    currentFrameAnns()[state.selected.modality].splice(state.selected.index, 1);
+    state.selected = null;
+    scheduleSave();
+    redrawAll();
+    updateFrameMeta();
+  }
+
+  // ---------------- Render Config Controls ----------------
+  function syncRenderControls() {
+    const c = state.renderConfig;
+    $("cfgZMin").value = c.z_min ?? 0.45;
+    $("valZMin").textContent = Number($("cfgZMin").value).toFixed(2);
+    $("cfgZMax").value = c.z_max ?? 1.80;
+    $("valZMax").textContent = Number($("cfgZMax").value).toFixed(2);
+    $("cfgRadius").value = c.point_radius ?? 2;
+    $("valRadius").textContent = $("cfgRadius").value;
+    $("cfgBlur").value = c.blur_radius ?? 1.6;
+    $("valBlur").textContent = Number($("cfgBlur").value).toFixed(1);
+    $("cfgColormap").value = c.colormap ?? "umod_blue";
+    $("cfgCanvasMode").value = c.canvas_mode ?? "1280x720";
+    $("cfgFlipX").checked = !!c.flip_x;
+    $("cfgCropTop").value = c.crop_top_pct ?? 0;
+    $("valCropTop").textContent = `${$("cfgCropTop").value}%`;
+    $("cfgResize1280").checked = c.export_resize_1280 !== false;
+  }
+
+  let renderDebounce = null;
+  function pushRenderConfig() {
+    if (!state.loaded) return;
+    const patch = {
+      z_min: parseFloat($("cfgZMin").value),
+      z_max: parseFloat($("cfgZMax").value),
+      point_radius: parseInt($("cfgRadius").value, 10),
+      blur_radius: parseFloat($("cfgBlur").value),
+      colormap: $("cfgColormap").value,
+      canvas_mode: $("cfgCanvasMode").value,
+      flip_x: $("cfgFlipX").checked,
+      crop_top_pct: parseFloat($("cfgCropTop").value),
+      export_resize_1280: $("cfgResize1280").checked,
+    };
+    $("valZMin").textContent = patch.z_min.toFixed(2);
+    $("valZMax").textContent = patch.z_max.toFixed(2);
+    $("valRadius").textContent = String(patch.point_radius);
+    $("valBlur").textContent = patch.blur_radius.toFixed(1);
+    $("valCropTop").textContent = `${patch.crop_top_pct}%`;
+
+    clearTimeout(renderDebounce);
+    renderDebounce = setTimeout(async () => {
+      try {
+        const res = await api("/api/update_render_config", {
+          method: "POST",
+          body: JSON.stringify(patch),
+        });
+        state.renderConfig = res.render_config;
+        state.renderVersion++;
+        loadCurrentFrameImages();
+      } catch (err) {
+        showToast("Render update failed: " + err.message);
+      }
+    }, 150);
+  }
+
+  ["cfgZMin", "cfgZMax", "cfgRadius", "cfgBlur", "cfgColormap", "cfgCanvasMode", "cfgFlipX", "cfgCropTop", "cfgResize1280"].forEach((id) => {
+    $(id).addEventListener("input", pushRenderConfig);
+    $(id).addEventListener("change", pushRenderConfig);
+  });
+
+  $("resetRenderBtn").addEventListener("click", () => {
+    state.renderConfig = {
+      z_min: 0.45, z_max: 1.78, point_radius: 2, blur_radius: 1.6,
+      colormap: "umod_blue", canvas_mode: "1280x720", flip_x: false,
+      crop_top_pct: 0, export_resize_1280: true,
+    };
+    syncRenderControls();
+    pushRenderConfig();
+  });
+
+  // ---------------- Folder Browser Modal ----------------
+  let browseTarget = "dataset"; // 'dataset' | 'export'
+  let browseCurrentPath = "";
+
+  async function openBrowseModal(target) {
+    browseTarget = target;
+    $("browseModalTitle").textContent = target === "dataset" ? "Select Raw Dataset Folder (Read-Only)" : "Select Isolated Export Folder";
+    $("browseModal").classList.add("open");
+    const initPath = (target === "dataset" ? $("datasetPathInput").value : $("exportDirInput").value).trim();
+    await loadBrowseDir(initPath);
+  }
+
+  window.closeBrowseModal = () => $("browseModal").classList.remove("open");
+
+  async function loadBrowseDir(pathStr) {
+    try {
+      const q = pathStr ? `?path=${encodeURIComponent(pathStr)}` : "";
+      const data = await api(`/api/browse${q}`);
+      browseCurrentPath = data.current;
+      $("browseCurrentInput").value = data.current;
+      $("browseUpBtn").disabled = !data.parent;
+      $("browseUpBtn").onclick = () => data.parent && loadBrowseDir(data.parent);
+
+      const list = $("browseDirList");
+      list.innerHTML = "";
+      if (!data.dirs.length) {
+        list.innerHTML = `<div style="padding:14px; color:var(--muted); text-align:center;">No subfolders found</div>`;
+        return;
+      }
+      data.dirs.forEach((d) => {
+        const row = document.createElement("div");
+        row.className = "dir-row";
+        row.innerHTML = `<span>📁</span><span>${d.name}</span>`;
+        row.addEventListener("click", () => loadBrowseDir(d.path));
+        list.appendChild(row);
+      });
+    } catch (err) {
+      showToast("Cannot browse folder: " + err.message);
+    }
+  }
+
+  $("browseGoBtn").addEventListener("click", () => loadBrowseDir($("browseCurrentInput").value.trim()));
+  $("browseConfirmBtn").addEventListener("click", () => {
+    const chosen = $("browseCurrentInput").value.trim() || browseCurrentPath;
+    if (browseTarget === "dataset") {
+      $("datasetPathInput").value = chosen;
+      closeBrowseModal();
+      loadDatasetPath(chosen);
+    } else {
+      $("exportDirInput").value = chosen;
+      closeBrowseModal();
+    }
+  });
+
+  // ---------------- Export Modal ----------------
+  window.closeExportModal = () => $("exportModal").classList.remove("open");
+
+  $("openExportBtn").addEventListener("click", () => {
+    $("exportResultBox").style.display = "none";
+    if (!$("exportDirInput").value) $("exportDirInput").value = state.defaultExportDir;
+    $("exportModal").classList.add("open");
+  });
+
+  $("runExportBtn").addEventListener("click", async () => {
+    const btn = $("runExportBtn");
+    btn.disabled = true;
+    btn.textContent = "Exporting...";
+    try {
+      const exportDir = $("exportDirInput").value.trim();
+      const onlyAnnotated = $("onlyAnnotatedChk").checked;
+      const res = await api("/api/export", {
+        method: "POST",
+        body: JSON.stringify({ export_dir: exportDir, only_annotated: onlyAnnotated }),
+      });
+      const dlUrl = `/api/download/${encodeURIComponent(res.zip_name)}?dir=${encodeURIComponent(res.export_root)}`;
+      const box = $("exportResultBox");
+      box.style.display = "block";
+      box.innerHTML = `
+        <strong>Export Complete!</strong> Exported <b>${res.frames_exported}</b> paired frames (Optical: ${res.vis_boxes} boxes / Sonar: ${res.sonar_boxes} boxes)<br/>
+        Output Dir: <code>${res.export_dir}</code><br/>
+        <div style="margin-top:8px;">
+          <a href="${dlUrl}" class="btn btn-primary btn-sm" style="text-decoration:none; display:inline-block;">Download ZIP Archive</a>
+        </div>
+      `;
+      showToast("COCO dataset exported");
+    } catch (err) {
+      showToast("Export failed: " + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Export COCO";
+    }
+  });
+
+  // ---------------- Load Dataset ----------------
+  async function loadDatasetPath(pathStr) {
+    const p = (pathStr || $("datasetPathInput").value).trim();
+    if (!p) {
+      showToast("Please enter a dataset folder path");
+      return;
+    }
+    const btn = $("loadDatasetBtn");
+    btn.disabled = true;
+    btn.textContent = "Loading...";
+    try {
+      const data = await api("/api/load", {
+        method: "POST",
+        body: JSON.stringify({ dataset_path: p }),
+      });
+      applyLoadedState(data);
+      showToast(`Loaded ${data.frames.length} paired frames (read-only)`);
+    } catch (err) {
+      showToast("Load failed: " + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Load";
+    }
+  }
+
+  // ---------------- Event Bindings ----------------
+  $("loadDatasetBtn").addEventListener("click", () => loadDatasetPath());
+  $("datasetPathInput").addEventListener("keydown", (e) => { if (e.key === "Enter") loadDatasetPath(); });
+  $("browseDatasetBtn").addEventListener("click", () => openBrowseModal("dataset"));
+  $("emptyBrowseBtn").addEventListener("click", () => openBrowseModal("dataset"));
+  $("browseExportBtn").addEventListener("click", () => openBrowseModal("export"));
+
+  $("prevBtn").addEventListener("click", () => goToFrame(state.currentIdx - 1));
+  $("nextBtn").addEventListener("click", () => goToFrame(state.currentIdx + 1));
+  $("frameSelect").addEventListener("change", (e) => goToFrame(parseInt(e.target.value, 10)));
+
+  $("copyPrevBtn").addEventListener("click", copyFromPrevFrame);
+  $("undoBtn").addEventListener("click", undoAction);
+  $("toggleLabelsBtn").addEventListener("click", () => {
+    state.showLabels = !state.showLabels;
+    redrawAll();
+  });
+  $("clearFrameBtn").addEventListener("click", () => {
+    const cur = currentFrameAnns();
+    if (!cur.vis.length && !cur.sonar.length) return;
+    pushUndo();
+    cur.vis = [];
+    cur.sonar = [];
+    state.selected = null;
+    scheduleSave();
+    redrawAll();
+    updateFrameMeta();
+  });
+
+  $("addClassBtn").addEventListener("click", addClass);
+  $("newClassName").addEventListener("keydown", (e) => { if (e.key === "Enter") addClass(); });
+
+  // Keyboard shortcuts
+  window.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
+    if (!state.loaded) return;
+
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      undoAction();
+      return;
+    }
+    if (e.key === "ArrowLeft" || e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      goToFrame(state.currentIdx - 1);
+    } else if (e.key === "ArrowRight" || e.key.toLowerCase() === "d") {
+      e.preventDefault();
+      goToFrame(state.currentIdx + 1);
+    } else if (e.key.toLowerCase() === "c") {
+      e.preventDefault();
+      copyFromPrevFrame();
+    } else if (e.key.toLowerCase() === "h") {
+      e.preventDefault();
+      state.showLabels = !state.showLabels;
+      redrawAll();
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      if (state.selected) {
+        e.preventDefault();
+        deleteSelectedBox();
+      }
+    } else if (e.key >= "1" && e.key <= "9") {
+      const idx = parseInt(e.key, 10) - 1;
+      if (state.classes[idx]) {
+        setActiveClass(state.classes[idx].id);
+      }
+    }
+  });
+
+  // Initial state check
+  api("/api/state").then(applyLoadedState).catch(() => {});
+})();
+</script>
+</body>
+</html>
