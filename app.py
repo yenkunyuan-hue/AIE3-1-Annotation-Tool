@@ -14,6 +14,7 @@ import json
 import os
 import re
 import socket
+import tempfile
 import time
 import urllib.parse
 import zipfile
@@ -460,10 +461,12 @@ def export_coco_dataset(
     session: Dict[str, Any],
     output_root: Path,
     only_annotated: bool = False,
+    export_package: str = "folder",
 ) -> Dict[str, Any]:
     cfg = session.get("render_config", DEFAULT_RENDER_CONFIG)
     classes = session.get("classes", DEFAULT_CLASSES)
     annotations_map = session.get("annotations", {})
+    pkg = "zip" if str(export_package).strip().lower() == "zip" else "folder"
 
     if only_annotated:
         export_frames = [
@@ -477,63 +480,84 @@ def export_coco_dataset(
     if not export_frames:
         raise ValueError("No frames to export (check 'Only export annotated frames').")
 
+    output_root.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", Path(dataset_path).name).strip("_") or "dataset"
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    export_dir = output_root / f"{slug}_coco_{stamp}"
-    vis_dir = export_dir / "images" / "vis"
-    son_dir = export_dir / "images" / "sonar"
-    vis_dir.mkdir(parents=True, exist_ok=True)
-    son_dir.mkdir(parents=True, exist_ok=True)
+    base_name = f"{slug}_coco_{stamp}"
 
-    vis_sizes: Dict[str, Tuple[int, int]] = {}
-    son_sizes: Dict[str, Tuple[int, int]] = {}
-    paired_index = []
+    def _populate_dir(target_dir: Path) -> Tuple[int, int]:
+        vis_dir = target_dir / "images" / "vis"
+        son_dir = target_dir / "images" / "sonar"
+        vis_dir.mkdir(parents=True, exist_ok=True)
+        son_dir.mkdir(parents=True, exist_ok=True)
 
-    for idx, fr in enumerate(export_frames, start=1):
-        fid = fr["frame_id"]
-        vis_im, _ = render_optical_image(fr["optical_path"], cfg, max_preview_w=None)
-        vis_im.save(vis_dir / f"{fid}.png", format="PNG")
-        vis_sizes[fid] = vis_im.size
+        vis_sizes: Dict[str, Tuple[int, int]] = {}
+        son_sizes: Dict[str, Tuple[int, int]] = {}
+        paired_index = []
 
-        son_im = render_sonar_npz(fr["sonar_npz_path"], cfg)
-        son_im.save(son_dir / f"{fid}.png", format="PNG")
-        son_sizes[fid] = son_im.size
+        for idx, fr in enumerate(export_frames, start=1):
+            fid = fr["frame_id"]
+            vis_im, _ = render_optical_image(fr["optical_path"], cfg, max_preview_w=None)
+            vis_im.save(vis_dir / f"{fid}.png", format="PNG")
+            vis_sizes[fid] = vis_im.size
 
-        paired_index.append({
-            "pair_id": idx,
-            "frame_id": fid,
-            "vis_image": f"images/vis/{fid}.png",
-            "sonar_image": f"images/sonar/{fid}.png",
-            "vis_size": list(vis_sizes[fid]),
-            "sonar_size": list(son_sizes[fid]),
-            "env": load_env_summary(fr.get("env_path")),
-        })
+            son_im = render_sonar_npz(fr["sonar_npz_path"], cfg)
+            son_im.save(son_dir / f"{fid}.png", format="PNG")
+            son_sizes[fid] = son_im.size
 
-    coco_vis = build_coco_dict(export_frames, annotations_map, classes, "vis", vis_sizes, "images/vis")
-    coco_son = build_coco_dict(export_frames, annotations_map, classes, "sonar", son_sizes, "images/sonar")
+            paired_index.append({
+                "pair_id": idx,
+                "frame_id": fid,
+                "vis_image": f"images/vis/{fid}.png",
+                "sonar_image": f"images/sonar/{fid}.png",
+                "vis_size": list(vis_sizes[fid]),
+                "sonar_size": list(son_sizes[fid]),
+                "env": load_env_summary(fr.get("env_path")),
+            })
 
-    with open(export_dir / "annotations_vis.json", "w", encoding="utf-8") as f:
-        json.dump(coco_vis, f, ensure_ascii=False, indent=2)
-    with open(export_dir / "annotations_sonar.json", "w", encoding="utf-8") as f:
-        json.dump(coco_son, f, ensure_ascii=False, indent=2)
-    with open(export_dir / "paired_index.json", "w", encoding="utf-8") as f:
-        json.dump(paired_index, f, ensure_ascii=False, indent=2)
-    with open(export_dir / "render_config.json", "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
+        coco_vis = build_coco_dict(export_frames, annotations_map, classes, "vis", vis_sizes, "images/vis")
+        coco_son = build_coco_dict(export_frames, annotations_map, classes, "sonar", son_sizes, "images/sonar")
 
-    # Also build a portable zip alongside the export folder
-    zip_path = export_dir.with_suffix(".zip")
-    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for file_path in sorted(export_dir.rglob("*")):
-            if file_path.is_file():
-                zf.write(file_path, arcname=str(file_path.relative_to(export_dir)))
+        with open(target_dir / "annotations_vis.json", "w", encoding="utf-8") as f:
+            json.dump(coco_vis, f, ensure_ascii=False, indent=2)
+        with open(target_dir / "annotations_sonar.json", "w", encoding="utf-8") as f:
+            json.dump(coco_son, f, ensure_ascii=False, indent=2)
+        with open(target_dir / "paired_index.json", "w", encoding="utf-8") as f:
+            json.dump(paired_index, f, ensure_ascii=False, indent=2)
+        with open(target_dir / "render_config.json", "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
 
+        return len(coco_vis["annotations"]), len(coco_son["annotations"])
+
+    if pkg == "zip":
+        zip_path = output_root / f"{base_name}.zip"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            stage_dir = Path(tmp_dir) / base_name
+            vis_boxes, sonar_boxes = _populate_dir(stage_dir)
+            with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for file_path in sorted(stage_dir.rglob("*")):
+                    if file_path.is_file():
+                        zf.write(file_path, arcname=str(file_path.relative_to(stage_dir)))
+        return {
+            "export_package": "zip",
+            "export_path": str(zip_path),
+            "export_dir": None,
+            "zip_name": zip_path.name,
+            "frames_exported": len(export_frames),
+            "vis_boxes": vis_boxes,
+            "sonar_boxes": sonar_boxes,
+        }
+
+    export_dir = output_root / base_name
+    vis_boxes, sonar_boxes = _populate_dir(export_dir)
     return {
+        "export_package": "folder",
+        "export_path": str(export_dir),
         "export_dir": str(export_dir),
-        "zip_name": zip_path.name,
+        "zip_name": None,
         "frames_exported": len(export_frames),
-        "vis_boxes": len(coco_vis["annotations"]),
-        "sonar_boxes": len(coco_son["annotations"]),
+        "vis_boxes": vis_boxes,
+        "sonar_boxes": sonar_boxes,
     }
 
 
@@ -809,6 +833,7 @@ def make_handler(state: AppState):
                         )
                         return
                     only_annotated = bool(body.get("only_annotated", False))
+                    export_package = str(body.get("export_package", "folder")).strip().lower()
                     # Allow setting optical export resolution directly from the Export modal
                     cfg_changed = False
                     for key in ("export_optical_mode", "export_custom_width", "export_custom_height"):
@@ -823,6 +848,7 @@ def make_handler(state: AppState):
                         state.session,
                         export_root,
                         only_annotated=only_annotated,
+                        export_package=export_package,
                     )
                     result["export_root"] = str(export_root)
                     self._send_json(result)

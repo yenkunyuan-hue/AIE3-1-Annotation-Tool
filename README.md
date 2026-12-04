@@ -91,7 +91,7 @@ The raw dataset folder is **never modified**; `/api/export` and `/api/mkdir` exp
 
 ## 4. Exported COCO Dataset Schema
 
-Triggering export (UI **Export COCO** button or `POST /api/export`) creates a timestamped folder inside the chosen isolated export directory plus a matching `.zip` archive:
+Triggering export (UI **Export COCO** button or `POST /api/export`) outputs either an unzipped folder (`export_package: "folder"`, default) **or** a standalone `.zip` archive (`export_package: "zip"`) inside the chosen isolated export directory (never both):
 
 ```text
 <export_dir>/<dataset_name>_coco_<YYYYMMDD_HHMMSS>/
@@ -131,7 +131,7 @@ All JSON endpoints return `application/json`. Session boxes are stored in **norm
 | `POST` | `/api/update_classes` | Replace class list: `{"classes": [{"id": 1, "name": "anchor", "color": "#f59e0b"}, ...]}`. |
 | `POST` | `/api/update_render_config` | Patch any keys in `DEFAULT_RENDER_CONFIG` (e.g. `z_min`, `z_max`, `blur_radius`, `colormap`, `canvas_mode`, `flip_x`, `crop_top_pct`, `export_optical_mode`, `export_custom_width`, `export_custom_height`). |
 | `POST` | `/api/mkdir` | Create an export subfolder outside the raw dataset: `{"parent": "/abs/dir", "name": "new_folder"}`. |
-| `POST` | `/api/export` | Export COCO dataset & ZIP: `{"export_dir": "/abs/export_root", "only_annotated": false, "export_optical_mode": "1280x720"|"original"|"custom", "export_custom_width": 1920, "export_custom_height": 1080}`. |
+| `POST` | `/api/export` | Export COCO dataset (folder or zip): `{"export_dir": "/abs/export_root", "only_annotated": false, "export_package": "folder"|"zip", "export_optical_mode": "1280x720"|"original"|"custom", "export_custom_width": 1920, "export_custom_height": 1080}`. |
 | `GET` | `/api/download/<zip_name>?dir=<export_root>` | Download the exported `.zip` archive. |
 
 ### Default `render_config` Keys

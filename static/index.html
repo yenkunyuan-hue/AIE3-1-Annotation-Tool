@@ -531,6 +531,19 @@
           </div>
         </div>
       </div>
+      <div class="ctrl-row">
+        <label style="color:var(--muted); margin-bottom:4px;">Output Package:</label>
+        <div style="display:flex; gap:14px; align-items:center; padding:4px 0;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="radio" name="exportPackage" value="folder" checked />
+            <span>Folder Only</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="radio" name="exportPackage" value="zip" />
+            <span>ZIP Archive Only (.zip)</span>
+          </label>
+        </div>
+      </div>
       <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
         <input id="onlyAnnotatedChk" type="checkbox" />
         <span>Only export annotated frames (uncheck to export all frames)</span>
@@ -1419,6 +1432,7 @@
     try {
       const exportDir = $("exportDirInput").value.trim();
       const onlyAnnotated = $("onlyAnnotatedChk").checked;
+      const exportPackage = (document.querySelector('input[name="exportPackage"]:checked') || { value: "folder" }).value;
       const optMode = $("exportOpticalMode").value;
       const cw = Math.max(64, Math.min(8192, parseInt($("exportCustomW").value, 10) || 1920));
       const ch = Math.max(64, Math.min(8192, parseInt($("exportCustomH").value, 10) || 1080));
@@ -1427,21 +1441,29 @@
         body: JSON.stringify({
           export_dir: exportDir,
           only_annotated: onlyAnnotated,
+          export_package: exportPackage,
           export_optical_mode: optMode,
           export_custom_width: cw,
           export_custom_height: ch,
         }),
       });
-      const dlUrl = `/api/download/${encodeURIComponent(res.zip_name)}?dir=${encodeURIComponent(res.export_root)}`;
       const box = $("exportResultBox");
       box.style.display = "block";
-      box.innerHTML = `
-        <strong>Export Complete!</strong> Exported <b>${res.frames_exported}</b> paired frames (Optical: ${res.vis_boxes} boxes / Sonar: ${res.sonar_boxes} boxes)<br/>
-        Output Dir: <code>${res.export_dir}</code><br/>
-        <div style="margin-top:8px;">
-          <a href="${dlUrl}" class="btn btn-primary btn-sm" style="text-decoration:none; display:inline-block;">Download ZIP Archive</a>
-        </div>
-      `;
+      if (res.export_package === "zip" && res.zip_name) {
+        const dlUrl = `/api/download/${encodeURIComponent(res.zip_name)}?dir=${encodeURIComponent(res.export_root)}`;
+        box.innerHTML = `
+          <strong>Export Complete!</strong> Exported <b>${res.frames_exported}</b> paired frames (Optical: ${res.vis_boxes} boxes / Sonar: ${res.sonar_boxes} boxes)<br/>
+          ZIP File: <code>${res.export_path}</code><br/>
+          <div style="margin-top:8px;">
+            <a href="${dlUrl}" class="btn btn-primary btn-sm" style="text-decoration:none; display:inline-block;">Download ZIP Archive</a>
+          </div>
+        `;
+      } else {
+        box.innerHTML = `
+          <strong>Export Complete!</strong> Exported <b>${res.frames_exported}</b> paired frames (Optical: ${res.vis_boxes} boxes / Sonar: ${res.sonar_boxes} boxes)<br/>
+          Output Folder: <code>${res.export_path}</code>
+        `;
+      }
       showToast("COCO dataset exported");
     } catch (err) {
       showToast("Export failed: " + err.message);
