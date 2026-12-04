@@ -181,3 +181,11 @@ sonar_img.save("clean_sonar_0001.png")
 | `Del` / `Backspace` | Delete selected box |
 | `Ctrl+Z` / `Cmd+Z` | Undo last box edit on current frame |
 | `H` | Toggle bounding-box text labels |
+
+---
+
+## 8. Contributors
+
+- **[@yenkunyuan-hue](https://github.com/yenkunyuan-hue)** — Project Lead, Requirements & Dataset Design
+- **Antigravity (Google DeepMind)** — AI Coding Assistant (Backend, `.npz` Renderer, Dual-Pane UI & Documentation)
+
