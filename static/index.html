@@ -466,17 +466,22 @@
 </div>
 
 <!-- FOLDER BROWSER MODAL -->
-<div id="browseModal" class="modal-backdrop">
+<div id="browseModal" class="modal-backdrop" style="z-index:150;">
   <div class="modal">
     <div class="modal-head">
       <span id="browseModalTitle">Select Folder</span>
       <button class="icon-btn" onclick="closeBrowseModal()">✕</button>
     </div>
     <div class="modal-body">
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button id="browseHomeBtn" class="btn btn-sm">Home</button>
+        <button id="browseDesktopBtn" class="btn btn-sm" style="display:none;">Desktop</button>
+        <button id="browseUpBtn" class="btn btn-sm">Up</button>
+        <button id="browseNewFolderBtn" class="btn btn-sm" style="margin-left:auto; display:none;">+ New Folder</button>
+      </div>
       <div style="display:flex; gap:6px;">
         <input id="browseCurrentInput" class="input" type="text" />
         <button id="browseGoBtn" class="btn">Go</button>
-        <button id="browseUpBtn" class="btn">Up</button>
       </div>
       <div id="browseDirList" class="dir-list"></div>
     </div>
@@ -1266,6 +1271,7 @@
   async function openBrowseModal(target) {
     browseTarget = target;
     $("browseModalTitle").textContent = target === "dataset" ? "Select Raw Dataset Folder (Read-Only)" : "Select Isolated Export Folder";
+    $("browseNewFolderBtn").style.display = target === "export" ? "inline-block" : "none";
     $("browseModal").classList.add("open");
     const initPath = (target === "dataset" ? $("datasetPathInput").value : $("exportDirInput").value).trim();
     await loadBrowseDir(initPath);
@@ -1281,6 +1287,13 @@
       $("browseCurrentInput").value = data.current;
       $("browseUpBtn").disabled = !data.parent;
       $("browseUpBtn").onclick = () => data.parent && loadBrowseDir(data.parent);
+      $("browseHomeBtn").onclick = () => data.home && loadBrowseDir(data.home);
+      if (data.desktop) {
+        $("browseDesktopBtn").style.display = "inline-block";
+        $("browseDesktopBtn").onclick = () => loadBrowseDir(data.desktop);
+      } else {
+        $("browseDesktopBtn").style.display = "none";
+      }
 
       const list = $("browseDirList");
       list.innerHTML = "";
@@ -1300,7 +1313,23 @@
     }
   }
 
+  $("browseNewFolderBtn").addEventListener("click", async () => {
+    const name = prompt("New folder name:");
+    if (!name || !name.trim()) return;
+    try {
+      const res = await api("/api/mkdir", {
+        method: "POST",
+        body: JSON.stringify({ parent: browseCurrentPath, name: name.trim() }),
+      });
+      await loadBrowseDir(res.path);
+      showToast(`Created folder: ${name.trim()}`);
+    } catch (err) {
+      showToast("Create folder failed: " + err.message);
+    }
+  });
+
   $("browseGoBtn").addEventListener("click", () => loadBrowseDir($("browseCurrentInput").value.trim()));
+  $("browseCurrentInput").addEventListener("keydown", (e) => { if (e.key === "Enter") loadBrowseDir($("browseCurrentInput").value.trim()); });
   $("browseConfirmBtn").addEventListener("click", () => {
     const chosen = $("browseCurrentInput").value.trim() || browseCurrentPath;
     if (browseTarget === "dataset") {

@@ -627,9 +627,14 @@ def make_handler(state: AppState):
                     self._send_json(state.summary_payload())
                     return
 
+                if path == "/favicon.ico":
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+
                 if path == "/api/browse":
                     target = qs.get("path", [str(Path.home())])[0]
-                    p = Path(target).expanduser().resolve()
+                    p = Path(target).expanduser().resolve() if target else Path.home()
                     if not p.exists() or not p.is_dir():
                         p = Path.home()
                     dirs = []
@@ -639,9 +644,12 @@ def make_handler(state: AppState):
                                 dirs.append({"name": child.name, "path": str(child)})
                     except PermissionError:
                         pass
+                    desktop = Path.home() / "Desktop"
                     self._send_json({
                         "current": str(p),
                         "parent": str(p.parent) if p.parent != p else None,
+                        "home": str(Path.home()),
+                        "desktop": str(desktop) if desktop.is_dir() else None,
                         "dirs": dirs,
                     })
                     return
@@ -701,6 +709,27 @@ def make_handler(state: AppState):
 
             try:
                 body = self._read_json()
+
+                if path == "/api/mkdir":
+                    parent_str = str(body.get("parent", "")).strip()
+                    folder_name = str(body.get("name", "")).strip()
+                    if not parent_str or not folder_name or "/" in folder_name or "\\" in folder_name or folder_name in (".", ".."):
+                        self._send_json({"error": "Invalid folder name."}, 400)
+                        return
+                    parent = Path(parent_str).expanduser().resolve()
+                    if not parent.is_dir():
+                        self._send_json({"error": "Parent directory does not exist."}, 400)
+                        return
+                    # Guard: never create folders inside the currently loaded raw dataset
+                    if state.current_dataset:
+                        raw_root = Path(state.current_dataset).resolve()
+                        if parent == raw_root or raw_root in parent.parents:
+                            self._send_json({"error": "Cannot create folders inside the read-only raw dataset."}, 400)
+                            return
+                    new_dir = parent / folder_name
+                    new_dir.mkdir(parents=False, exist_ok=True)
+                    self._send_json({"ok": True, "path": str(new_dir)})
+                    return
 
                 if path == "/api/load":
                     raw_path = str(body.get("dataset_path", "")).strip()
