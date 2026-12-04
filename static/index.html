@@ -449,10 +449,19 @@
             <div class="ctrl-head"><span>Crop Top OSD (%)</span><span id="valCropTop">0%</span></div>
             <input id="cfgCropTop" type="range" min="0" max="10" step="0.5" value="0" />
           </div>
-          <label class="ctrl-inline" style="cursor:pointer;">
-            <span>Resize Export Optical to 1280×720</span>
-            <input id="cfgResize1280" type="checkbox" checked />
-          </label>
+          <div class="ctrl-inline">
+            <span>Optical Export Size</span>
+            <select id="cfgOpticalMode">
+              <option value="1280x720">1280×720 (Default)</option>
+              <option value="original">Original</option>
+              <option value="custom">Custom (W×H)</option>
+            </select>
+          </div>
+          <div id="cfgCustomSizeRow" class="ctrl-inline" style="display:none;">
+            <input id="cfgCustomW" class="input" type="number" min="64" max="8192" step="1" value="1920" placeholder="Width" />
+            <span style="color:var(--muted);">×</span>
+            <input id="cfgCustomH" class="input" type="number" min="64" max="8192" step="1" value="1080" placeholder="Height" />
+          </div>
         </div>
       </div>
     </aside>
@@ -505,6 +514,21 @@
         <div style="display:flex; gap:6px;">
           <input id="exportDirInput" class="input" type="text" />
           <button id="browseExportBtn" class="btn">Browse</button>
+        </div>
+      </div>
+      <div class="ctrl-row">
+        <label style="color:var(--muted); margin-bottom:4px;">Optical Export Resolution:</label>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <select id="exportOpticalMode" class="input" style="flex:1;">
+            <option value="1280x720">1280×720 (Default / UMOD Match)</option>
+            <option value="original">Original Resolution (Lossless)</option>
+            <option value="custom">Custom (Width × Height)</option>
+          </select>
+          <div id="exportCustomSizeWrap" style="display:none; align-items:center; gap:5px;">
+            <input id="exportCustomW" class="input" type="number" min="64" max="8192" step="1" value="1920" style="width:86px;" />
+            <span style="color:var(--muted);">×</span>
+            <input id="exportCustomH" class="input" type="number" min="64" max="8192" step="1" value="1080" style="width:86px;" />
+          </div>
         </div>
       </div>
       <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
@@ -1210,12 +1234,31 @@
     $("cfgFlipX").checked = !!c.flip_x;
     $("cfgCropTop").value = c.crop_top_pct ?? 0;
     $("valCropTop").textContent = `${$("cfgCropTop").value}%`;
-    $("cfgResize1280").checked = c.export_resize_1280 !== false;
+    const optMode = c.export_optical_mode ?? (c.export_resize_1280 === false ? "original" : "1280x720");
+    const cw = c.export_custom_width ?? 1920;
+    const ch = c.export_custom_height ?? 1080;
+    $("cfgOpticalMode").value = optMode;
+    $("cfgCustomW").value = cw;
+    $("cfgCustomH").value = ch;
+    $("cfgCustomSizeRow").style.display = optMode === "custom" ? "flex" : "none";
+    $("exportOpticalMode").value = optMode;
+    $("exportCustomW").value = cw;
+    $("exportCustomH").value = ch;
+    $("exportCustomSizeWrap").style.display = optMode === "custom" ? "flex" : "none";
   }
 
   let renderDebounce = null;
   function pushRenderConfig() {
     if (!state.loaded) return;
+    const optMode = $("cfgOpticalMode").value;
+    const cw = Math.max(64, Math.min(8192, parseInt($("cfgCustomW").value, 10) || 1920));
+    const ch = Math.max(64, Math.min(8192, parseInt($("cfgCustomH").value, 10) || 1080));
+    $("cfgCustomSizeRow").style.display = optMode === "custom" ? "flex" : "none";
+    $("exportOpticalMode").value = optMode;
+    $("exportCustomW").value = cw;
+    $("exportCustomH").value = ch;
+    $("exportCustomSizeWrap").style.display = optMode === "custom" ? "flex" : "none";
+
     const patch = {
       z_min: parseFloat($("cfgZMin").value),
       z_max: parseFloat($("cfgZMax").value),
@@ -1225,7 +1268,9 @@
       canvas_mode: $("cfgCanvasMode").value,
       flip_x: $("cfgFlipX").checked,
       crop_top_pct: parseFloat($("cfgCropTop").value),
-      export_resize_1280: $("cfgResize1280").checked,
+      export_optical_mode: optMode,
+      export_custom_width: cw,
+      export_custom_height: ch,
     };
     $("valZMin").textContent = patch.z_min.toFixed(2);
     $("valZMax").textContent = patch.z_max.toFixed(2);
@@ -1249,16 +1294,31 @@
     }, 150);
   }
 
-  ["cfgZMin", "cfgZMax", "cfgRadius", "cfgBlur", "cfgColormap", "cfgCanvasMode", "cfgFlipX", "cfgCropTop", "cfgResize1280"].forEach((id) => {
+  ["cfgZMin", "cfgZMax", "cfgRadius", "cfgBlur", "cfgColormap", "cfgCanvasMode", "cfgFlipX", "cfgCropTop", "cfgOpticalMode", "cfgCustomW", "cfgCustomH"].forEach((id) => {
     $(id).addEventListener("input", pushRenderConfig);
     $(id).addEventListener("change", pushRenderConfig);
+  });
+
+  function syncExportModalSizeToSidebar() {
+    const mode = $("exportOpticalMode").value;
+    $("exportCustomSizeWrap").style.display = mode === "custom" ? "flex" : "none";
+    $("cfgOpticalMode").value = mode;
+    $("cfgCustomW").value = $("exportCustomW").value;
+    $("cfgCustomH").value = $("exportCustomH").value;
+    $("cfgCustomSizeRow").style.display = mode === "custom" ? "flex" : "none";
+    pushRenderConfig();
+  }
+  ["exportOpticalMode", "exportCustomW", "exportCustomH"].forEach((id) => {
+    $(id).addEventListener("change", syncExportModalSizeToSidebar);
+    $(id).addEventListener("input", syncExportModalSizeToSidebar);
   });
 
   $("resetRenderBtn").addEventListener("click", () => {
     state.renderConfig = {
       z_min: 0.45, z_max: 1.78, point_radius: 2, blur_radius: 1.6,
       colormap: "umod_blue", canvas_mode: "1280x720", flip_x: false,
-      crop_top_pct: 0, export_resize_1280: true,
+      crop_top_pct: 0, export_optical_mode: "1280x720",
+      export_custom_width: 1920, export_custom_height: 1080,
     };
     syncRenderControls();
     pushRenderConfig();
@@ -1348,6 +1408,7 @@
   $("openExportBtn").addEventListener("click", () => {
     $("exportResultBox").style.display = "none";
     if (!$("exportDirInput").value) $("exportDirInput").value = state.defaultExportDir;
+    syncRenderControls();
     $("exportModal").classList.add("open");
   });
 
@@ -1358,9 +1419,18 @@
     try {
       const exportDir = $("exportDirInput").value.trim();
       const onlyAnnotated = $("onlyAnnotatedChk").checked;
+      const optMode = $("exportOpticalMode").value;
+      const cw = Math.max(64, Math.min(8192, parseInt($("exportCustomW").value, 10) || 1920));
+      const ch = Math.max(64, Math.min(8192, parseInt($("exportCustomH").value, 10) || 1080));
       const res = await api("/api/export", {
         method: "POST",
-        body: JSON.stringify({ export_dir: exportDir, only_annotated: onlyAnnotated }),
+        body: JSON.stringify({
+          export_dir: exportDir,
+          only_annotated: onlyAnnotated,
+          export_optical_mode: optMode,
+          export_custom_width: cw,
+          export_custom_height: ch,
+        }),
       });
       const dlUrl = `/api/download/${encodeURIComponent(res.zip_name)}?dir=${encodeURIComponent(res.export_root)}`;
       const box = $("exportResultBox");

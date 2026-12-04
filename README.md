@@ -96,7 +96,7 @@ Triggering export (UI **Export COCO** button or `POST /api/export`) creates a ti
 ```text
 <export_dir>/<dataset_name>_coco_<YYYYMMDD_HHMMSS>/
 ├── images/
-│   ├── vis/<frame_id>.png       # Optical images (resized to 1280x720 if export_resize_1280=true)
+│   ├── vis/<frame_id>.png       # Optical images (1280x720 default, original, or custom WxH)
 │   └── sonar/<frame_id>.png     # Re-rendered clean sonar images (1280x720 or fan_fit)
 ├── annotations_vis.json         # Standard COCO JSON for optical camera
 ├── annotations_sonar.json       # Standard COCO JSON for sonar
@@ -129,9 +129,9 @@ All JSON endpoints return `application/json`. Session boxes are stored in **norm
 | `GET` | `/api/image/sonar?frame_id=<id>` | Rendered clean `.npz` sonar PNG using current `render_config`. |
 | `POST` | `/api/save_frame` | Save normalized boxes for one frame: `{"frame_id": "0001", "vis": [...], "sonar": [...]}`. |
 | `POST` | `/api/update_classes` | Replace class list: `{"classes": [{"id": 1, "name": "anchor", "color": "#f59e0b"}, ...]}`. |
-| `POST` | `/api/update_render_config` | Patch any keys in `DEFAULT_RENDER_CONFIG` (e.g. `z_min`, `z_max`, `blur_radius`, `colormap`, `canvas_mode`, `flip_x`, `crop_top_pct`, `export_resize_1280`). |
+| `POST` | `/api/update_render_config` | Patch any keys in `DEFAULT_RENDER_CONFIG` (e.g. `z_min`, `z_max`, `blur_radius`, `colormap`, `canvas_mode`, `flip_x`, `crop_top_pct`, `export_optical_mode`, `export_custom_width`, `export_custom_height`). |
 | `POST` | `/api/mkdir` | Create an export subfolder outside the raw dataset: `{"parent": "/abs/dir", "name": "new_folder"}`. |
-| `POST` | `/api/export` | Export COCO dataset & ZIP: `{"export_dir": "/abs/export_root", "only_annotated": false}`. |
+| `POST` | `/api/export` | Export COCO dataset & ZIP: `{"export_dir": "/abs/export_root", "only_annotated": false, "export_optical_mode": "1280x720"|"original"|"custom", "export_custom_width": 1920, "export_custom_height": 1080}`. |
 | `GET` | `/api/download/<zip_name>?dir=<export_root>` | Download the exported `.zip` archive. |
 
 ### Default `render_config` Keys
@@ -149,7 +149,9 @@ All JSON endpoints return `application/json`. Session boxes are stored in **norm
   "flip_x": false,
   "crop_top_pct": 0.0,
   "crop_bottom_pct": 0.0,
-  "export_resize_1280": true
+  "export_optical_mode": "1280x720",
+  "export_custom_width": 1920,
+  "export_custom_height": 1080
 }
 ```
 

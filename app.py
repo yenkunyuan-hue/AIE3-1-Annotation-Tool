@@ -51,7 +51,9 @@ DEFAULT_RENDER_CONFIG = {
     "flip_x": False,
     "crop_top_pct": 0.0,
     "crop_bottom_pct": 0.0,
-    "export_resize_1280": True,
+    "export_optical_mode": "1280x720",  # "1280x720" | "original" | "custom"
+    "export_custom_width": 1920,
+    "export_custom_height": 1080,
 }
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
@@ -306,8 +308,16 @@ def render_optical_image(optical_path: str, cfg: Dict[str, Any], max_preview_w: 
     if y1 > y0 + 10 and (y0 > 0 or y1 < h):
         im = im.crop((0, y0, w, y1))
 
-    if bool(cfg.get("export_resize_1280", True)):
+    mode = str(cfg.get("export_optical_mode", "")).strip().lower()
+    if not mode:
+        mode = "1280x720" if bool(cfg.get("export_resize_1280", True)) else "original"
+
+    if mode == "1280x720":
         target_size = (1280, 720)
+    elif mode == "custom":
+        cw = max(64, min(8192, int(cfg.get("export_custom_width", 1920) or 1920)))
+        ch = max(64, min(8192, int(cfg.get("export_custom_height", 1080) or 1080)))
+        target_size = (cw, ch)
     else:
         target_size = im.size
 
@@ -342,8 +352,12 @@ def load_or_create_session(dataset_path: str, workspace_dir: Path) -> Dict[str, 
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
         # Merge any newly added default render keys
+        raw_cfg = data.get("render_config", {})
         cfg = dict(DEFAULT_RENDER_CONFIG)
-        cfg.update(data.get("render_config", {}))
+        cfg.update(raw_cfg)
+        # Backward compatibility with legacy boolean export_resize_1280
+        if "export_optical_mode" not in raw_cfg and "export_resize_1280" in raw_cfg:
+            cfg["export_optical_mode"] = "1280x720" if raw_cfg["export_resize_1280"] else "original"
         data["render_config"] = cfg
         if not data.get("classes"):
             data["classes"] = list(DEFAULT_CLASSES)
@@ -795,6 +809,14 @@ def make_handler(state: AppState):
                         )
                         return
                     only_annotated = bool(body.get("only_annotated", False))
+                    # Allow setting optical export resolution directly from the Export modal
+                    cfg_changed = False
+                    for key in ("export_optical_mode", "export_custom_width", "export_custom_height"):
+                        if key in body:
+                            state.session["render_config"][key] = body[key]
+                            cfg_changed = True
+                    if cfg_changed:
+                        save_session(state.current_dataset, state.session, state.workspace_dir)
                     result = export_coco_dataset(
                         state.current_dataset,
                         state.frames,
