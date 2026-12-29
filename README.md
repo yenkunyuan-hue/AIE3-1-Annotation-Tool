@@ -6,6 +6,14 @@ Designed for both human annotators and downstream AI/coding agents to run, autom
 
 ---
 
+## Role in the AIE3-1 Workflow
+
+- **Why `.npz` re-rendering is built in:** The rig's quick Inferno `.png` previews use a `0.90` intensity threshold (appearing mostly yellow) and include 2.0 m tank-wall reflections, creating a domain gap with UMOD-pretrained detectors. Re-rendering directly from raw `.npz` point clouds into a UMOD-like colormap with radial gating (`[z_min, z_max]`) bridges this gap while keeping raw datasets strictly read-only.
+- **Sequential cross-modal annotation:** Because high-frequency sonar (`40°` bearing, narrower elevation) has a smaller field of view than the optical camera, not every optical object appears in sonar. Stepping backward/forward (`A`/`D` or `←`/`→`) across consecutive 10 s frames lets annotators compare target motion in optical imagery with point-cloud cluster shifts in sonar to match objects reliably.
+- **Planned future work:** Once cross-modal camera–sonar calibration is completed, integrating the calibration matrix will allow annotating an object in one modality to automatically suggest the corresponding box in the other (also verifying calibration accuracy for fusion-model positional embeddings), alongside optional environmental difficulty tagging from turbidity/light metadata.
+
+---
+
 ## 1. Repository Layout
 
 ```text
@@ -186,8 +194,17 @@ sonar_img.save("clean_sonar_0001.png")
 
 ---
 
-## 8. Contributors
+## 8. Authorship & AI Disclosure
 
 - **[@yenkunyuan-hue](https://github.com/yenkunyuan-hue)** — Project Lead, Requirements & Dataset Design
-- **Antigravity (Google DeepMind)** — AI Coding Assistant (Backend, `.npz` Renderer, Dual-Pane UI & Documentation)
+- **Antigravity (Google DeepMind)** — AI Coding Assistant (Backend, `.npz` Renderer, Dual-Pane Web UI & Documentation)
+
+> **AI Disclosure:** As stated in the AIE3-1 project report (Preface & Section 7.2.1), this annotation tool (including its Python backend, `.npz` renderer, HTML5 Canvas frontend, and this `README.md`) was developed via AI-assisted vibe coding as a practical auxiliary utility to validate the project's data collection and annotation workflow; it is not claimed as core engineering workload of the project.
+
+---
+
+## 9. Related Project Repositories
+
+- **Hardware Rig & ROS 2 Drivers:** [AIE3-1-Driver-File](https://github.com/yenkunyuan-hue/AIE3-1-Driver-File) — drives the underwater hardware rig (camera, sonar, environmental sensors, linear actuator, and lighting) to record synchronized multimodal datasets.
+- **Prepared Object Detection System:** [AIE3-1-Fusion-Model](https://github.com/yenkunyuan-hue/AIE3-1-Fusion-Model) — multimodal underwater visual detection system prepared for running feature-level fusion (dual Faster R-CNN) and degradation-aware decision-level weighting.
 
