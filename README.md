@@ -14,6 +14,24 @@ Designed for both human annotators and downstream AI/coding agents to run, autom
 
 ---
 
+## Example Annotated Outputs
+
+Below are three representative examples annotated with this tool across two perception-tank scenes (stored in [`examples/`](examples/)). In each 2×2 panel, the **top row** shows the unannotated paired inputs (optical camera left, re-rendered `.npz` sonar right) and the **bottom row** shows the exported manual annotations (`anchor` in amber, `net` in green, `fish` in blue). Because the high-frequency sonar has a narrower field of view than the camera, only targets captured by the sonar scan are labeled on the right.
+
+| Scene 1 — Frame `0036` (Optical: 8 boxes · Sonar: 2 boxes) |
+|---|
+| ![Annotated example 1_0036](examples/1_0036.png) |
+
+| Scene 1 — Frame `0047` (Optical: 7 boxes · Sonar: 3 boxes) |
+|---|
+| ![Annotated example 1_0047](examples/1_0047.png) |
+
+| Scene 2 — Frame `0162` (Optical: 8 boxes · Sonar: 4 boxes) |
+|---|
+| ![Annotated example 2_0162](examples/2_0162.png) |
+
+---
+
 ## 1. Repository Layout
 
 ```text
@@ -21,6 +39,7 @@ AIE3-1-Annotation-Tool/
 ├── app.py              # Single-file backend (Python stdlib ThreadingHTTPServer + numpy + Pillow)
 ├── static/
 │   └── index.html      # Self-contained offline SPA frontend (HTML5 Canvas, zero CDN/npm deps)
+├── examples/           # Sample 2x2 raw-vs-annotated comparison outputs (1_0036, 1_0047, 2_0162)
 ├── requirements.txt    # Minimal dependencies: numpy, Pillow
 ├── .gitignore          # Excludes workspace/ sessions and exports from git
 └── workspace/          # Auto-created isolated storage (never touches raw datasets)
